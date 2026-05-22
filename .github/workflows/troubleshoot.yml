@@ -1,0 +1,45 @@
+name: Network Troubleshoot
+
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Target host (optional)'
+        required: false
+        default: ''
+
+jobs:
+  diagnose:
+    runs-on: self-hosted
+    if: contains(github.event.comment.body, '/netbot') || github.event_name == 'workflow_dispatch'
+    
+    steps:
+      - name: Run Diagnostics
+        run: |
+          chmod +x scripts/diagnose.sh
+          ./scripts/diagnose.sh
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
+
+      - name: Post Results
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            try {
+              const result = fs.readFileSync('/tmp/diagnose_result.txt', 'utf8');
+              const body = '## NetBot 诊断结果\n```\n' + result.slice(0, 6000) + '\n```';
+              github.rest.issues.createComment({
+                issue_number: context.issue.number,
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                body: body
+              });
+            } catch (e) {
+              console.log('No result file:', e.message);
+            }
